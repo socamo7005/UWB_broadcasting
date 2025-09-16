@@ -30,17 +30,41 @@
 #include <math.h>
 #include <stdio.h> // needed for the printf statements
 
-enum ekf_statein {x12, y12, z1, z2, u1, v1, u2, v2, gam};
-enum ekf_input {u1dm, v1dm, u2dm, v2dm, r1m, r2m};
+enum ekf_statein
+{
+  x12,
+  y12,
+  z1,
+  z2,
+  u1,
+  v1,
+  u2,
+  v2,
+  gam
+};
+enum ekf_input
+{
+  u1dm,
+  v1dm,
+  u2dm,
+  v2dm,
+  r1m,
+  r2m
+};
 
 void extractPhiGamma(float **inmat, float **phi, float **gamma, int m, int n_a, int n_b)
 {
   int totalsize = m + n_b;
-  for (int i = 0; i < m; i++) {
-    for (int j = 0; j < totalsize; j++) {
-      if (j < n_a) {
+  for (int i = 0; i < m; i++)
+  {
+    for (int j = 0; j < totalsize; j++)
+    {
+      if (j < n_a)
+      {
         phi[i][j] = inmat[i][j];
-      } else {
+      }
+      else
+      {
         gamma[i][j - n_a] = inmat[i][j];
       }
     }
@@ -54,13 +78,20 @@ void extractPhiGamma(float **inmat, float **phi, float **gamma, int m, int n_a, 
 void float_mat_combine(float **a, float **b, float **o, int m, int n_a, int n_b)
 {
   int totalsize = m + n_b;
-  for (int i = 0; i < totalsize; i++) {
-    for (int j = 0; j < totalsize; j++) {
-      if (i < m && j < n_a) {
+  for (int i = 0; i < totalsize; i++)
+  {
+    for (int j = 0; j < totalsize; j++)
+    {
+      if (i < m && j < n_a)
+      {
         o[i][j] = a[i][j];
-      } else if (i < m) {
+      }
+      else if (i < m)
+      {
         o[i][j] = b[i][j - n_a];
-      } else {
+      }
+      else
+      {
         o[i][j] = 0.0;
       }
     }
@@ -70,8 +101,12 @@ void float_mat_combine(float **a, float **b, float **o, int m, int n_a, int n_b)
 static inline void float_mat_copy(float **a, float **b, int m, int n)
 {
   int i, j;
-  for (i = 0; i < m; i++) {
-    for (j = 0; j < n; j++) { a[i][j] = b[i][j]; }
+  for (i = 0; i < m; i++)
+  {
+    for (j = 0; j < n; j++)
+    {
+      a[i][j] = b[i][j];
+    }
   }
 }
 /*
@@ -79,10 +114,12 @@ static inline void float_mat_copy(float **a, float **b, int m, int n)
  */
 static inline float float_log_n(float v, float n)
 {
-  if (fabsf(v) < 1e-4) { // avoid inf
-    return - 1.0E+30;
+  if (fabsf(v) < 1e-4)
+  { // avoid inf
+    return -1.0E+30;
   }
-  if (fabsf(n) < 1e-4) { // avoid nan
+  if (fabsf(n) < 1e-4)
+  { // avoid nan
     return 0;
   }
   return logf(fabsf(v)) / logf(n);
@@ -97,8 +134,10 @@ static inline float float_log_n(float v, float n)
 static inline void float_mat_sum_scaled(float **a, float **b, float k, int m, int n)
 {
   int i, j;
-  for (i = 0; i < m; i++) {
-    for (j = 0; j < n; j++) {
+  for (i = 0; i < m; i++)
+  {
+    for (j = 0; j < n; j++)
+    {
       a[i][j] += k * b[i][j];
     }
   }
@@ -108,8 +147,12 @@ static inline void float_mat_sum_scaled(float **a, float **b, float k, int m, in
 static inline void float_mat_diff(float **o, float **a, float **b, int m, int n)
 {
   int i, j;
-  for (i = 0; i < m; i++) {
-    for (j = 0; j < n; j++) { o[i][j] = a[i][j] - b[i][j]; }
+  for (i = 0; i < m; i++)
+  {
+    for (j = 0; j < n; j++)
+    {
+      o[i][j] = a[i][j] - b[i][j];
+    }
   }
 }
 /** o = a * b
@@ -127,16 +170,19 @@ static inline void float_mat_mul_copy(float **o, float **a, float **b, int m, in
 {
   float temp[m][l];
   int i, j, k;
-  for (i = 0; i < m; i++) {
-    for (j = 0; j < l; j++) {
+  for (i = 0; i < m; i++)
+  {
+    for (j = 0; j < l; j++)
+    {
       temp[i][j] = 0.;
-      for (k = 0; k < n; k++) {
+      for (k = 0; k < n; k++)
+      {
         temp[i][j] += a[i][k] * b[k][j];
       }
     }
   }
-  MAKE_MATRIX_PTR(_o,  o,  m);
-  MAKE_MATRIX_PTR(_temp,  temp,  m);
+  MAKE_MATRIX_PTR(_o, o, m);
+  MAKE_MATRIX_PTR(_temp, temp, m);
   float_mat_copy(_o, _temp, m, l);
 }
 
@@ -151,30 +197,42 @@ void float_mat_invert(float **o, float **mat, int n)
   float a[n][2 * n];
 
   // Append an identity matrix on the right of the original matrix
-  for (i = 0; i < n; i++) {
-    for (j = 0; j < 2 * n; j++) {
-      if (j < n) {
+  for (i = 0; i < n; i++)
+  {
+    for (j = 0; j < 2 * n; j++)
+    {
+      if (j < n)
+      {
         a[i][j] = mat[i][j];
-      } else if ((j >= n) && (j == i + n)) {
+      }
+      else if ((j >= n) && (j == i + n))
+      {
         a[i][j] = 1.0;
-      } else {
+      }
+      else
+      {
         a[i][j] = 0.0;
       }
     }
   }
 
   // Do the inversion
-  for (i = 0; i < n; i++) {
+  for (i = 0; i < n; i++)
+  {
     t = a[i][i]; // Store diagonal variable (temp)
 
-    for (j = i; j < 2 * n; j++) {
+    for (j = i; j < 2 * n; j++)
+    {
       a[i][j] = a[i][j] / t; // Divide by the diagonal value
     }
 
-    for (j = 0; j < n; j++) {
-      if (i != j) {
+    for (j = 0; j < n; j++)
+    {
+      if (i != j)
+      {
         t = a[j][i];
-        for (k = 0; k < 2 * n; k++) {
+        for (k = 0; k < 2 * n; k++)
+        {
           a[j][k] = a[j][k] - t * a[i][k];
         }
       }
@@ -182,8 +240,10 @@ void float_mat_invert(float **o, float **mat, int n)
   }
 
   // Cut out the identity, which has now moved to the left side
-  for (i = 0 ; i < n ; i++) {
-    for (j = n; j < 2 * n; j++) {
+  for (i = 0; i < n; i++)
+  {
+    for (j = n; j < 2 * n; j++)
+    {
       o[i][j - n] = a[i][j];
     }
   }
@@ -196,9 +256,11 @@ float float_mat_norm_li(float **a, int m, int n)
   float value;
 
   value = 0.0;
-  for (int i = 0; i < m; i++) {
+  for (int i = 0; i < m; i++)
+  {
     row_sum = 0.0;
-    for (int j = 0; j < n; j++) {
+    for (int j = 0; j < n; j++)
+    {
       row_sum = row_sum + fabsf(a[i][j]);
     }
     value = Max(value, row_sum);
@@ -216,37 +278,41 @@ void float_mat_exp(float **a, float **o, int n)
   int ee, k, s;
   int p;
 
-  MAKE_MATRIX_PTR(_a,  a,  n);
-  MAKE_MATRIX_PTR(_o,  o,  n);
-  MAKE_MATRIX_PTR(_d,  d,  n);
-  MAKE_MATRIX_PTR(_x,  x,  n);
+  MAKE_MATRIX_PTR(_a, a, n);
+  MAKE_MATRIX_PTR(_o, o, n);
+  MAKE_MATRIX_PTR(_d, d, n);
+  MAKE_MATRIX_PTR(_x, x, n);
   MAKE_MATRIX_PTR(_a_copy, a_copy, n);
 
-  float_mat_copy(_a_copy, _a, n, n); // Make a copy of a to compute on
-  a_norm = float_mat_norm_li(_a_copy, n, n);  // Compute the infinity norm of the matrix
+  float_mat_copy(_a_copy, _a, n, n);         // Make a copy of a to compute on
+  a_norm = float_mat_norm_li(_a_copy, n, n); // Compute the infinity norm of the matrix
   ee = (int)(float_log_n(a_norm, 2)) + 1;
   s = Max(0, ee + 1);
   t = 1.0 / powf(2.0, s);
   float_mat_scale(_a_copy, t, n, n);
-  float_mat_copy(_x, _a_copy, n, n);  // x = a_copy
+  float_mat_copy(_x, _a_copy, n, n); // x = a_copy
   c = 0.5;
 
-  float_mat_diagonal_scal(_o, 1.0, n);  // make identiy
+  float_mat_diagonal_scal(_o, 1.0, n); // make identiy
   float_mat_sum_scaled(_o, _a_copy, c, n, n);
 
   float_mat_diagonal_scal(_d, 1.0, n);
   float_mat_sum_scaled(_d, _a_copy, -c, n, n);
 
   p = 1;
-  for (k = 2; k <= q; k++) {
+  for (k = 2; k <= q; k++)
+  {
     c = c * (float)(q - k + 1) / (float)(k * (2 * q - k + 1));
     float_mat_mul_copy(_x, _x, _a_copy, n, n, n);
 
     float_mat_sum_scaled(_o, _x, c, n, n);
 
-    if (p) {
+    if (p)
+    {
       float_mat_sum_scaled(_d, _x, c, n, n);
-    } else {
+    }
+    else
+    {
       float_mat_sum_scaled(_d, _x, -c, n, n);
     }
     p = !p;
@@ -259,13 +325,11 @@ void float_mat_exp(float **a, float **o, int n)
   float_mat_mul_copy(_o, _temp, _o, n, n, n);
 
   // E -> E^(2*S)
-  for (k = 1; k <= s; k++) {
+  for (k = 1; k <= s; k++)
+  {
     float_mat_mul_copy(_o, _o, _o, n, n, n);
   }
-
 }
-
-
 
 /*
  * Continuous to discrete transition matrix
@@ -299,10 +363,8 @@ void c2d(int m, int nA, int nB, float **Fx, float **G, float dt, float **phi, fl
 
 void discrete_ekf_no_north_fsym(float *statein, float *input, float *output)
 {
-  output[0] =  input[r1m] * statein[y12] - statein[u1] + statein[u2] * cosf(statein[gam]) - statein[v2] * sinf(
-                 statein[gam]);
-  output[1] = -input[r1m] * statein[x12] - statein[v1] + statein[u2] * sinf(statein[gam]) + statein[v2] * cosf(
-                statein[gam]);
+  output[0] = input[r1m] * statein[y12] - statein[u1] + statein[u2] * cosf(statein[gam]) - statein[v2] * sinf(statein[gam]);
+  output[1] = -input[r1m] * statein[x12] - statein[v1] + statein[u2] * sinf(statein[gam]) + statein[v2] * cosf(statein[gam]);
   output[2] = 0;
   output[3] = 0;
   output[4] = input[u1dm] + input[r1m] * statein[v1];
@@ -368,15 +430,15 @@ void discrete_ekf_no_north_Hx(float *statein, float **output)
 {
   MAKE_MATRIX_PTR(_output, output, EKF_N);
   float_mat_zero(_output, EKF_M, EKF_N);
-  output[0][0] = statein[x12] / (powf(powf(statein[z1] - statein[z2], 2.0) + powf(statein[x12], 2.0) + powf(statein[y12],
-                                      2.0), 0.5));
-  output[0][1] = statein[y12] / (powf(powf(statein[z1] - statein[z2], 2.0) + powf(statein[x12], 2.0) + powf(statein[y12],
-                                      2.0), 0.5));
-  output[0][2] = (2 * statein[z1] - 2 * statein[z2]) / (2 * powf(powf(statein[z1] - statein[z2], 2.0) + powf(statein[x12],
-                 2.0) + powf(statein[y12], 2.0), 0.5));
+  output[0][0] = statein[x12] / (powf(powf(statein[z1] - statein[z2], 2.0) + powf(statein[x12], 2.0) + powf(statein[y12], 2.0), 0.5));
+  output[0][1] = statein[y12] / (powf(powf(statein[z1] - statein[z2], 2.0) + powf(statein[x12], 2.0) + powf(statein[y12], 2.0), 0.5));
+  output[0][2] = (2 * statein[z1] - 2 * statein[z2]) / (2 * powf(powf(statein[z1] - statein[z2], 2.0) + powf(statein[x12], 2.0) + powf(statein[y12], 2.0), 0.5));
   output[0][3] = -(2 * statein[z1] - 2 * statein[z2]) / (2 * powf(powf(statein[z1] - statein[z2],
-                 2.0) + powf(statein[x12],
-                             2.0) + powf(statein[y12], 2.0), 0.5));
+                                                                       2.0) +
+                                                                      powf(statein[x12],
+                                                                           2.0) +
+                                                                      powf(statein[y12], 2.0),
+                                                                  0.5));
   output[1][2] = 1;
   output[2][3] = 1;
   output[3][4] = 1;
@@ -394,7 +456,7 @@ void discrete_ekf_no_north_new(struct discrete_ekf_no_north *filter)
   MAKE_MATRIX_PTR(_Q, filter->Q, EKF_L);
   MAKE_MATRIX_PTR(_R, filter->R, EKF_M);
 
-  float_mat_diagonal_scal(_P, 16, EKF_N); // P Matrix
+  float_mat_diagonal_scal(_P, 16, EKF_N);         // P Matrix
   float_mat_diagonal_scal(_Q, powf(2, 2), EKF_L); // Q Matrix [inputs: a1x, a1y, a2x, a2y, r1, r2]
   filter->Q[4][4] = powf(0.2, 2);
   filter->Q[5][5] = powf(0.2, 2);
@@ -405,9 +467,9 @@ void discrete_ekf_no_north_new(struct discrete_ekf_no_north *filter)
   filter->R[2][2] = powf(0.2, 2);
 
   float_vect_zero(filter->X, EKF_N); // Initial state
-  filter->X[0] = 1.0; // Initial X estimate
-  filter->X[1] = 1.0; // Initial Y estimate
-  filter->dt = 0.1;  // Initial Est. time difference
+  filter->X[0] = 1.0;                // Initial X estimate
+  filter->X[1] = 1.0;                // Initial Y estimate
+  filter->dt = 0.1;                  // Initial Est. time difference
 }
 
 /*
@@ -421,32 +483,32 @@ void discrete_ekf_no_north_predict(struct discrete_ekf_no_north *filter, float *
   MAKE_MATRIX_PTR(_tmp2, filter->tmp2, EKF_N);
   MAKE_MATRIX_PTR(_tmp3, filter->tmp3, EKF_N);
   MAKE_MATRIX_PTR(_tmp4, filter->tmp4, EKF_N);
-  MAKE_MATRIX_PTR(_P,    filter->P,    EKF_N);
-  MAKE_MATRIX_PTR(_Q,    filter->Q,    EKF_N);
-  MAKE_MATRIX_PTR(_H,    filter->H,    EKF_N);
-  MAKE_MATRIX_PTR(_G,    filter->G,    EKF_N);
+  MAKE_MATRIX_PTR(_P, filter->P, EKF_N);
+  MAKE_MATRIX_PTR(_Q, filter->Q, EKF_N);
+  MAKE_MATRIX_PTR(_H, filter->H, EKF_N);
+  MAKE_MATRIX_PTR(_G, filter->G, EKF_N);
   MAKE_MATRIX_PTR(_Gamma, filter->Gamma, EKF_N);
-  MAKE_MATRIX_PTR(_Phi,  filter->Phi,  EKF_N);
-  MAKE_MATRIX_PTR(_Fx,   filter->Fx,   EKF_N);
+  MAKE_MATRIX_PTR(_Phi, filter->Phi, EKF_N);
+  MAKE_MATRIX_PTR(_Fx, filter->Fx, EKF_N);
 
   discrete_ekf_no_north_fsym(filter->X, U, dX);
-  discrete_ekf_no_north_Fx(filter->X, U, _Fx);   // State transition matrix
-  discrete_ekf_no_north_G(filter->X, _G);        // Input transition matrix
+  discrete_ekf_no_north_Fx(filter->X, U, _Fx); // State transition matrix
+  discrete_ekf_no_north_G(filter->X, _G);      // Input transition matrix
 
   float_vect_scale(dX, filter->dt, EKF_N);
   float_vect_sum(filter->Xp, filter->X, dX, EKF_N);
 
   c2d(EKF_N, EKF_N, EKF_L, _Fx, _G, filter->dt, _Phi, _Gamma);
 
-  float_mat_mul(_tmp1, _Phi, _P, EKF_N, EKF_N, EKF_N);      // tmp1 <- Phi*P
-  float_mat_transpose_square(_Phi, EKF_N);                  // tmp2 <- Phi'
-  float_mat_mul(_tmp3, _tmp1, _Phi, EKF_N, EKF_N, EKF_N);   // tmp3 <- Phi*P*Phi'
+  float_mat_mul(_tmp1, _Phi, _P, EKF_N, EKF_N, EKF_N);    // tmp1 <- Phi*P
+  float_mat_transpose_square(_Phi, EKF_N);                // tmp2 <- Phi'
+  float_mat_mul(_tmp3, _tmp1, _Phi, EKF_N, EKF_N, EKF_N); // tmp3 <- Phi*P*Phi'
 
-  float_mat_mul(_tmp1, _Gamma, _Q, EKF_N, EKF_L, EKF_L);    // tmp1 <- Gamma*Q
-  float_mat_transpose(_tmp2, _Gamma, EKF_N, EKF_L);         // tmp2 <- Gamma'
-  float_mat_mul(_tmp4, _tmp1, _tmp2, EKF_N, EKF_L, EKF_N);  // tmp4 <- Gamma*Q*Gamma
+  float_mat_mul(_tmp1, _Gamma, _Q, EKF_N, EKF_L, EKF_L);   // tmp1 <- Gamma*Q
+  float_mat_transpose(_tmp2, _Gamma, EKF_N, EKF_L);        // tmp2 <- Gamma'
+  float_mat_mul(_tmp4, _tmp1, _tmp2, EKF_N, EKF_L, EKF_N); // tmp4 <- Gamma*Q*Gamma
 
-  float_mat_sum(_P, _tmp3, _tmp4, EKF_N, EKF_N);            // P <- Phi*P*Phi' + Gamma*Q*Gamma'
+  float_mat_sum(_P, _tmp3, _tmp4, EKF_N, EKF_N); // P <- Phi*P*Phi' + Gamma*Q*Gamma'
 
   discrete_ekf_no_north_hsym(filter->Xp, filter->Zp);
   discrete_ekf_no_north_Hx(filter->Xp, _H);
@@ -469,31 +531,31 @@ void discrete_ekf_no_north_update(struct discrete_ekf_no_north *filter, float *Z
   MAKE_MATRIX_PTR(_tmp1, filter->tmp1, EKF_N);
   MAKE_MATRIX_PTR(_tmp2, filter->tmp2, EKF_N);
   MAKE_MATRIX_PTR(_tmp3, filter->tmp3, EKF_N);
-  MAKE_MATRIX_PTR(_P,    filter->P,    EKF_N);
-  MAKE_MATRIX_PTR(_H,    filter->H,    EKF_M);
-  MAKE_MATRIX_PTR(_Ht,   filter->Ht,   EKF_N);
-  MAKE_MATRIX_PTR(_R,    filter->R,    EKF_M);
+  MAKE_MATRIX_PTR(_P, filter->P, EKF_N);
+  MAKE_MATRIX_PTR(_H, filter->H, EKF_M);
+  MAKE_MATRIX_PTR(_Ht, filter->Ht, EKF_N);
+  MAKE_MATRIX_PTR(_R, filter->R, EKF_M);
 
   //  E = H * P * H' + R
-  float_mat_transpose(_Ht, _H, EKF_M, EKF_N); // Ht = H'
-  float_mat_mul(_tmp2, _P, _Ht, EKF_N, EKF_N, EKF_M); // tmp2 = P*Ht = P*H'
+  float_mat_transpose(_Ht, _H, EKF_M, EKF_N);           // Ht = H'
+  float_mat_mul(_tmp2, _P, _Ht, EKF_N, EKF_N, EKF_M);   // tmp2 = P*Ht = P*H'
   float_mat_mul(_tmp1, _H, _tmp2, EKF_M, EKF_N, EKF_M); // tmp1 = H*P*H'
-  float_mat_sum(_tmp3, _tmp1, _R, EKF_M, EKF_M); // E = tmp1(=H*P*H') + R
+  float_mat_sum(_tmp3, _tmp1, _R, EKF_M, EKF_M);        // E = tmp1(=H*P*H') + R
 
   // K = P * H' * inv(E)
-  float_mat_invert(_tmp1, _tmp3, EKF_M); // tmp1 = inv(E)
+  float_mat_invert(_tmp1, _tmp3, EKF_M);                   // tmp1 = inv(E)
   float_mat_mul(_tmp3, _tmp2, _tmp1, EKF_N, EKF_M, EKF_M); // K(tmp3) = tmp2*tmp1
 
   // P = P - K * H * P
   float_mat_mul(_tmp1, _tmp3, _H, EKF_N, EKF_M, EKF_N); // tmp1 = K*H
   float_mat_mul(_tmp2, _tmp1, _P, EKF_N, EKF_N, EKF_N); // tmp3 = K*H*P
-  float_mat_diff(_P, _P, _tmp2, EKF_N, EKF_N); // P - K*H*P
+  float_mat_diff(_P, _P, _tmp2, EKF_N, EKF_N);          // P - K*H*P
 
   //  X = X + K * err
   float err[EKF_M];
   float dx_err[EKF_N];
 
-  float_vect_diff(err, Z, filter->Zp, EKF_M); // err = Z - Zp
+  float_vect_diff(err, Z, filter->Zp, EKF_M);           // err = Z - Zp
   float_mat_vect_mul(dx_err, _tmp3, err, EKF_N, EKF_M); // dx_err = K*err
   float_vect_sum(filter->X, filter->Xp, dx_err, EKF_N); // X = Xp + dx_err
 }

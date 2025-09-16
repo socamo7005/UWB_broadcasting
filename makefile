@@ -2,10 +2,12 @@
 #
 # Mario Coppola, 2017-2018
 
-TARGET = swarmulator # application name
+TARGET = swarmulator # application name, executable file
 BUILD_FOLDER = build
 SRC_FOLDER = sw
 
+# Allows to chose a different controller
+# Defaults are aggregation
 CONTROLLER?=aggregation
 AGENT?=particle
 
@@ -19,6 +21,7 @@ CC = g++ # chosen compiler
 CFLAGS = -g -Wall -std=gnu++17 -D_GLIBCXX_USE_NANOSLEEP -DSWARMULATOR -DCONTROLLER=$(CONTROLLER) -DAGENT=$(AGENT) -DAGENT_INCLUDE=$(AGENT_INCLUDE) -DCONTROLLER_INCLUDE=$(CONTROLLER_INCLUDE) -D_GLIBCXX_USE_CXX11_ABI=0
 OPT=-lglut -lGLU -lGL -lpthread -lxerces-c -Wno-deprecated-declarations -fno-inline-functions -lprotobuf
 
+# Add optional option to the compiler flags
 ifeq ($(VERBOSE),ON)
 CFLAGS += -DVERBOSE
 endif
@@ -37,8 +40,8 @@ AGNT_FOLDER = sw/simulation/agents
 # General parameters to include all relevant cpp files and all subfolders
 # INC_DIRS = $(shell find $(SRC_FOLDER) -path $(CTRL_FOLDER) -prune -o -type d)
 INC_DIRS = $(shell find $(SRC_FOLDER) -type d)
-SOURCES_CPP = $(shell find $(SRC_FOLDER) -path $(CTRL_FOLDER) -prune -o -path $(AGNT_FOLDER) -prune -o -name *.cpp -print) # Recursively find all cpp/c files
-SOURCES_C = $(shell find $(SRC_FOLDER) -path $(CTRL_FOLDER) -prune -o -path $(AGNT_FOLDER) -prune -o -name *.c -print) # Recursively find all cpp/c files
+SOURCES_CPP = $(shell find $(SRC_FOLDER) -path $(CTRL_FOLDER) -prune -o -path $(AGNT_FOLDER) -prune -o -name *.cpp -print) # Recursively find all cpp files
+SOURCES_C = $(shell find $(SRC_FOLDER) -path $(CTRL_FOLDER) -prune -o -path $(AGNT_FOLDER) -prune -o -name *.c -print) # Recursively find all c files
 
 ### Select controller files
 CTRL_INC = $(shell find $(SRC_FOLDER) -name $(CONTROLLER).cpp -printf '%h\n')
@@ -75,7 +78,7 @@ $(TARGET): xsd $(OBJECTS_C) $(OBJECTS_CPP)
 	# Building $(TARGET)
 	@$(MAKE) $(BUILD_FOLDER)/*.cxx  $(OBJECTS_C) $(OBJECTS_CPP) -o $@ $(OPT);
 
-xsd:
+xsd: # Parameters file generation
 	# Generating parameters file
 	@mkdir -p $(BUILD_FOLDER);
 	@xsdcxx cxx-tree --output-dir "$(BUILD_FOLDER)" --root-element-all conf/parameters.xsd;

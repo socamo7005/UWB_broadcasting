@@ -97,6 +97,7 @@ void main_animation_thread()
   glutInitWindowSize(param->window_width(), param->window_height()); // Set dimensions
   glutInitDisplayMode(GLUT_RGB | GLUT_DOUBLE);
   glutCreateWindow("Swarmulator"); // Set window title to Swarmulator
+  glutDisplayFunc(main_loop_function); // Set display function
   glutIdleFunc(main_loop_function); // Set main loop
   GL_Setup(param->window_width(), param->window_height()); // Set up window parameters
   glutMainLoop(); // Initiate main drawing loop
