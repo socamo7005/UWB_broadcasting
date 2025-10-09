@@ -138,6 +138,15 @@ public:
   virtual void animation(const uint16_t ID);
   virtual void rel_loc_animation(const uint16_t agent_ID, const uint16_t estimator_ID);
 
+  /**
+   * @brief Update the target position when the current target is reached
+   *
+   * @param ID The ID of the agent
+   * @param delta_x Reference to the x difference between the agent and the target
+   * @param delta_y Reference to the y difference between the agent and the target
+   * @param distance_to_target Reference to the distance to the target
+   */
+  void update_target(const uint16_t ID, float &delta_x, float &delta_y, float &distance_to_target);
 };
 
 #endif /*EXPLORATION_H*/

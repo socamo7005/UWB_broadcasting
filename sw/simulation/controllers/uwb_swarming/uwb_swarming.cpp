@@ -160,31 +160,10 @@ void uwb_swarming::get_velocity_command(const uint16_t ID, float &v_x, float &v_
   float distance_to_target = sqrtf(powf(delta_x, 2.0f)+powf(delta_y, 2.0f));
 
   // check if target is reached
-  if (distance_to_target < 0.1 || _total_distance_to_target < 0.1){
-    float env_lim = environment.limits();
-    if (_ref_time<INITIALIZATION_TIME){
-      // during initialization, change movement more often
-      float x_now = agents[ID]->state[STATE_X];
-      float y_now = agents[ID]->state[STATE_Y];
-      
-      _current_target_x = rg.uniform_float(x_now-INITIALIZATION_SIZE, x_now+INITIALIZATION_SIZE);
-      _current_target_x = std::max(-env_lim, std::min(_current_target_x, env_lim));
-      
-      _current_target_y = rg.uniform_float(y_now-INITIALIZATION_SIZE, y_now+INITIALIZATION_SIZE);
-      _current_target_y = std::max(-env_lim, std::min(_current_target_y, env_lim));
-    } else{
-      _current_target_x = rg.uniform_float(-env_lim, env_lim);
-      _current_target_y = rg.uniform_float(-env_lim, env_lim);
-    }
-
-    // std::cout << "Ag" << ID << ": New target (" << _current_target_x << "," << _current_target_y << ")" << std::endl;
-    delta_x = _current_target_x - agents[ID]->state[STATE_X];
-    delta_y = _current_target_y - agents[ID]->state[STATE_Y];
-    distance_to_target = sqrtf(powf(delta_x, 2.0f)+powf(delta_y, 2.0f));
-    _total_distance_to_target = distance_to_target;
-    _current_ideal_speed = 0;
+  if (distance_to_target < 0.4 || _total_distance_to_target < 0.4){
+    update_target(ID, delta_x, delta_y, distance_to_target);
   }
-
+  
   float dt = _ref_time-_last_cmd_seconds;  
   _last_cmd_seconds = _ref_time;
   if (distance_to_target < _total_distance_to_target/2){
@@ -203,6 +182,29 @@ void uwb_swarming::get_velocity_command(const uint16_t ID, float &v_x, float &v_
   // wall_avoidance_turn(ID, v_x, psirate, SENSOR_MAX_RANGE);
 }
 
+void uwb_swarming::update_target(const uint16_t ID, float &delta_x, float &delta_y, float &distance_to_target) {
+  float env_lim = environment.limits();
+  if (_ref_time < INITIALIZATION_TIME) {
+    // During initialization, change movement more often
+    float x_now = agents[ID]->state[STATE_X];
+    float y_now = agents[ID]->state[STATE_Y];
+
+    _current_target_x = rg.uniform_float(x_now - INITIALIZATION_SIZE, x_now + INITIALIZATION_SIZE);
+    _current_target_x = std::max(-env_lim, std::min(_current_target_x, env_lim));
+
+    _current_target_y = rg.uniform_float(y_now - INITIALIZATION_SIZE, y_now + INITIALIZATION_SIZE);
+    _current_target_y = std::max(-env_lim, std::min(_current_target_y, env_lim));
+  } else {
+    _current_target_x = rg.uniform_float(-env_lim, env_lim);
+    _current_target_y = rg.uniform_float(-env_lim, env_lim);
+  }
+
+  delta_x = _current_target_x - agents[ID]->state[STATE_X];
+  delta_y = _current_target_y - agents[ID]->state[STATE_Y];
+  distance_to_target = sqrtf(powf(delta_x, 2.0f) + powf(delta_y, 2.0f));
+  _total_distance_to_target = distance_to_target;
+  _current_ideal_speed = 0;
+}
 
 void uwb_swarming::get_own_input(ekf_input_t &own_input)
 {

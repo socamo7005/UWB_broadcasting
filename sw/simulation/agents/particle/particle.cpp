@@ -8,7 +8,7 @@ particle::particle(int i, std::vector<float> s, float tstep)
   ID = i;
   dt = tstep;
   orientation = 0.0;
-  controller->set_saturation(1.0);
+  controller->set_saturation_v(1.0);
   controller->init(ID);
 }
 
@@ -21,8 +21,8 @@ std::vector<float> particle::state_update(std::vector<float> s)
   float v_x = 0.0;
   float v_y = 0.0;
   controller->get_velocity_command(ID, v_x, v_y);
-  controller->saturate(v_x);
-  controller->saturate(v_y);
+  controller->saturate_v(v_x);
+  controller->saturate_v(v_y);
   moving = controller->moving;
 
   float vxr, vyr;

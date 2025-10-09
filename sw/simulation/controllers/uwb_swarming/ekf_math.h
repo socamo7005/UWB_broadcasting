@@ -14,6 +14,7 @@
 
 #include <vector>
 #include <stdexcept>
+#include <cstdint>
 
 /**
  * @brief structure to represent a matrix with float values

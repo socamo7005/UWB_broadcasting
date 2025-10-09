@@ -36,7 +36,8 @@ public:
   float _kr; // Repulsion gain
   float _ka; // Attraction gain
   bool saturation; // Define whether the controls are saturated
-  float saturation_limits; // Define the saturation of the controls
+  float saturation_limits_v; // Define the saturation of the velocity
+  float saturation_limits_dpsi; // Define the saturation of the turning
   bool moving; // Internal state of whether the robot is actively moving or not
   bool happy;
   float sensor_range_max;
@@ -50,14 +51,17 @@ public:
    *
    * @param saturation_limits The limit of the saturation (velocity)
    */
-  void set_saturation(const float &saturation_limits);
+  void set_saturation_v(const float &saturation_limits);
 
+  void set_saturation_dpsi(const float &saturation_limits);
   /**
    * Function to saturate the commands
    *
    * @param f Value to be saturated
    */
-  void saturate(float &f);
+  void saturate_v(float &f);
+
+  void saturate_dpsi(float &f);
 
   /**
    * Attraction function

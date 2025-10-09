@@ -10,7 +10,8 @@ particle_oriented_xy::particle_oriented_xy(int i, vector<float> s, float tstep)
   ID = i;
   dt = tstep;
   orientation = state[STATE_YAW];
-  controller->set_saturation(0.5);
+  controller->set_saturation_v(0.5);
+  controller->set_saturation_dpsi(0.5);
   controller->init(ID);
   manual = false;
 }
@@ -26,14 +27,15 @@ vector<float> particle_oriented_xy::state_update(vector<float> s)
   float vy_global = 0.;
   float dpsirate = 0.;
   if (!manual) {
-    controller->get_velocity_command(ID, vx_des, vy_des); // Command comes out in the local frame
+    controller->get_velocity_command(ID, vx_des, vy_des); // Command comes out in the global frame
   } else {
     vx_des = manualx;
     vy_des = manualy;
     dpsirate = manualpsi_delta;
   }
-  controller->saturate(vx_des);
-  controller->saturate(vy_des);
+  controller->saturate_v(vx_des);
+  controller->saturate_v(vy_des);
+
 #if COMMAND_LOCAL
   rotate_l2g_xy(vx_des, vy_des, s[STATE_YAW], vx_global, vy_global);
 #else
@@ -45,7 +47,7 @@ vector<float> particle_oriented_xy::state_update(vector<float> s)
   orientation = wrapToPi_f(s[STATE_YAW]);
 
   // Acceleration control
-  float ka = 2;
+  float ka = 0.15;
   s.at(STATE_AX) = ka * (vx_global - s[STATE_VX]); // Acceleration global frame
   s.at(STATE_AY) = ka * (vy_global - s[STATE_VY]); // Acceleration global frame
   moving = controller->moving;

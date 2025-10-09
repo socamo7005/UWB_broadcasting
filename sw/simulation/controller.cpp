@@ -24,13 +24,19 @@ void Controller::init(uint16_t ID){
   this->ID = ID;
 }
 
-void Controller::saturate(float &f)
+void Controller::saturate_v(float &f)
 {
   if (saturation) {
-    keepbounded(f, -saturation_limits, saturation_limits);
+    keepbounded(f, -saturation_limits_v, saturation_limits_v);
   }
 }
 
+void Controller::saturate_dpsi(float &f)
+{
+  if (saturation) {
+    keepbounded(f, -saturation_limits_dpsi, saturation_limits_dpsi);
+  }
+}
 float Controller::f_attraction(float u)
 {
   return _ka * u;
@@ -96,10 +102,16 @@ float Controller::f_repulsion(float u)
   return -_kr / u;
 }
 
-void Controller::set_saturation(const float &lim)
+void Controller::set_saturation_v(const float &lim)
 {
   saturation = true;
-  saturation_limits = lim;
+  saturation_limits_v = lim;
+}
+
+void Controller::set_saturation_dpsi(const float &lim)
+{
+  saturation = true;
+  saturation_limits_dpsi = lim;
 }
 
 bool Controller::wall_avoidance_bounce(const uint16_t ID, float &v_x, float &v_y, float rangesensor)

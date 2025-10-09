@@ -34,7 +34,6 @@ void run_agent_simulation_step(const int &ID)
       std::vector<float> s_0 = agents.at(ID)->state;
       std::vector<float> s_n = agents.at(ID)->state_update(s_0); // State update
       main_mutex.unlock_shared();
-
       /****** Wall physics engine ********/
       // The dynamics are updated unless the robot crashes into a wall, at which point the velocity and acceleration are set to 0.
       // The crash into a wall is detected by checking whether the robot is near a wall and the velocity vector intersects with the wall.

@@ -24,8 +24,8 @@ void fifo::open(std::string file)
 
 bool fifo::send(float f)
 {
-  uint16_t size = 8;
+  uint16_t size = 16;
   char msg[size];
-  sprintf(msg, "%f", f);
+  snprintf(msg, size, "%f", f);
   return write(fifo_write_id, (char *)msg, size * sizeof(char));
 }

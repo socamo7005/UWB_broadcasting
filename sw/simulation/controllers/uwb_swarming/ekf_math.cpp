@@ -9,6 +9,7 @@
  * AgentInitializer
  */
 #include "ekf_math.h"
+#include <cstdint>
 
 void fmat_set_zero(MatrixFloat &A){
     for (unsigned int i=0; i<A.rows; i++){

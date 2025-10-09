@@ -2,6 +2,7 @@
 #include "trigonometry.h"
 #include "randomgenerator.h"
 #include "draw.h"
+#include "uwb_swarming.h" // Include the uwb_swarming header to define the class
 using namespace std;
 
 particle_oriented::particle_oriented(int i, vector<float> s, float tstep)
@@ -10,7 +11,7 @@ particle_oriented::particle_oriented(int i, vector<float> s, float tstep)
   ID = i;
   dt = tstep;
   orientation = state[STATE_YAW];
-  controller->set_saturation(0.5);
+  controller->set_saturation_v(0.5);
   controller->init(ID);
   manual = false;
 }
@@ -20,17 +21,20 @@ vector<float> particle_oriented::state_update(vector<float> s)
   // NED frame
   // x+ towards North
   // y+ towards East
-  float vx_des, vy_des = 0.;
+  float vx_des, vy_des, des_dsprate = 0.;
   float vx_global, vy_global, dpsirate;
+  bool use_vx_psirate = (typeid(*controller).name() == typeid(uwb_swarming).name()); // Check if the controller is uwb_swarming
+
   if (!manual) {
-    controller->get_velocity_command(ID, vx_des, dpsirate); // Command comes out in the local frame
+    controller->get_velocity_command(ID, vx_des, vy_des, use_vx_psirate, &des_dsprate); // Use vx, psirate
+
   } else {
     vx_des = manualx;
     vy_des = manualy;
     dpsirate = manualpsi_delta;
   }
-  controller->saturate(vx_des);
-  controller->saturate(vy_des);
+  controller->saturate_v(vx_des);
+  controller->saturate_v(vy_des);
 #if COMMAND_LOCAL
   rotate_l2g_xy(vx_des, vy_des, s[STATE_YAW], vx_global, vy_global);
 #else
