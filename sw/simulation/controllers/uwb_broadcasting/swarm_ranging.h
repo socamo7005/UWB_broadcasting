@@ -67,8 +67,7 @@ typedef struct uwb_time_s
 /**
  * Definition of the swarm ranging ping, exchanged via UWB:
  *  Header..............................(21 Bytes)
- *  Number of Agent blocks in the ping..(1 Byte)
- *  Last Sender (source) Information....(12 Bytes)
+ *  Last Sender (source) Information....(13 Bytes) 1 extra byte for priority
  *  Last Agent Information Block........(10 Bytes each)
  * 
  * Total Size: 34 + 10N Bytes
@@ -77,8 +76,11 @@ typedef struct uwb_time_s
  * Maximum length of the frame prescribed by DW1000 user manual
  * Appendix 1 as 127 Bytes
 */
-#define MAX_AGENTS_IN_PING 9
-#define SRP_SIZE_BITS(n_agents) (272 + n_agents*80)
+#define MAX_AGENTS_IN_PING 2
+#define MAX_MESSAGES_IN_PING 2
+#define SRP_SIZE_BITS(_priority) (272 + _priority*80) 
+#define CRITICAL_PRIORITY 2
+#define CRITICAL_RSSI -30.0f // in dBm
 /**
  * @brief Contains information on the sender of
  * the packet
@@ -86,6 +88,7 @@ typedef struct uwb_time_s
 typedef struct srp_source_block_s
 {
   uint8_t seq;
+  uint8_t priority;
   uint8_t last_tx[5];
   int16_t velocities[3]; // in mm/s
 } srp_source_block_t;
@@ -101,6 +104,15 @@ typedef struct srp_agent_block_s
     uint8_t last_rx[5];   // reception time of last package from agent
     uint16_t last_range;  // last range calculated to agent in mm
 } srp_agent_block_t;
+
+/**
+ * @brief Contains the ids of the agents which message is not included
+ * in the current ping, but known by the sender.
+ */
+typedef struct srp_missing_agents_s
+{
+    uint16_t missing_ids[MAX_AGENTS_IN_PING - MAX_MESSAGES_IN_PING];
+} srp_missing_agents_t;
 
 /**
  * @brief UWB message format as implemented on the crazyflie.
@@ -119,9 +131,9 @@ typedef struct swarm_ranging_ping_s{
     } header_s;
   };
 
-  uint8_t n_agents;
   srp_source_block_t sender;
-  srp_agent_block_t agents[MAX_AGENTS_IN_PING];
+  srp_agent_block_t agents[MAX_MESSAGES_IN_PING];
+  srp_missing_agents_t missing_ids;
 }swarm_ranging_ping_t;
 
 
@@ -133,10 +145,11 @@ typedef struct ranging_table_s{
   // additional information on the agent
   uint16_t id;
   uint16_t last_range_mm;
-  int number_in_tx_queue;   // -1 if not in tx queue
   float t_last_seen;
   float t_last_range;
   float rssi;
+  uint8_t priority;
+  bool connected;
 
   // The actual ranging table
   uwb_time_t tx_time[MSG_TYPE_DIM]; 
@@ -174,6 +187,7 @@ public:
   void add_message_by_payload(uint16_t payload_bits);
 
   /**
+   * 
    * @brief Update the current and average load 
    * from the registered data in the channel
    * 
@@ -205,6 +219,7 @@ private:
   std::vector<ekf_range_measurement_t> _animation_buffer;
   std::vector<swarm_ranging_ping_t> _srp_buffer;
   std::vector<float> _rssi_buffer;
+  uint8_t _priority;
   std::vector<swarm_ranging_ping_t> _srp_buffer_not_in_range;
 
   void order_by_rssi();
@@ -216,6 +231,21 @@ private:
    */
   void process_ranging_ping(uwb_time_t &rx_time, const swarm_ranging_ping_t &msg, float rssi, std::vector<ekf_input_t> &inputs, const float time);
 
+  bool knows_me(const swarm_ranging_ping_t &msg);
+
+  bool i_know_them(const uint16_t agent_id);
+
+  bool judge_access(float rssi, uint8_t priority, uint16_t agent_id);
+
+  bool check_drop(float rssi, uint8_t priority, uint16_t agent_id);
+
+  bool is_urgent(float rssi, uint8_t priority) const;
+
+  int16_t get_idx_lowest_priority_connected_agent() const;
+
+  int16_t get_idx_min_rssi_connected_agent() const;
+
+  void add_message_to_table(uwb_time_t &rx_time, const swarm_ranging_ping_t &msg, float rssi, std::vector<ekf_input_t> &inputs, const float time);
   /**
    * Check if the tx time for the given sequence number is needed,
    * and if so, add it (incoming messages)

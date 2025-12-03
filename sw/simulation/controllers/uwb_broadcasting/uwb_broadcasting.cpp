@@ -11,7 +11,7 @@
 #include "auxiliary.h"
 #include "uwb_channel.h"
 // #include "swarm_storage.h"
-#include "swarm_ranging2.h"
+#include "swarm_ranging.h"
 #include "pid.h"
 #include "rel_loc_estimator.h"
 #include "log.h"
@@ -36,7 +36,7 @@
 // #define DESIRED_REL_Y 0.8f
 // #define DESIRED_REL_PSI 0.0f
 
-uwb_swarming::uwb_swarming() : Controller()
+uwb_broadcasting::uwb_broadcasting() : Controller()
 {
   set_max_sensor_range(SENSOR_MAX_RANGE);
   _last_velocity_update = 0;
@@ -53,7 +53,7 @@ uwb_swarming::uwb_swarming() : Controller()
 
 }
 
-void uwb_swarming::init(const uint16_t ID)
+void uwb_broadcasting::init(const uint16_t ID)
 {
   this->ID = ID;
 
@@ -145,7 +145,7 @@ void uwb_swarming::init(const uint16_t ID)
 }
 
 // velocity command go to random points with fixed yaw
-void uwb_swarming::get_velocity_command(const uint16_t ID, float &v_x, float &v_y)
+void uwb_broadcasting::get_velocity_command(const uint16_t ID, float &v_x, float &v_y)
 {
   // since the simulation time runs on a different thread, to make sure all estimators
   // use the same reference time we avoid using simtime_seconds inside the controller
@@ -182,7 +182,7 @@ void uwb_swarming::get_velocity_command(const uint16_t ID, float &v_x, float &v_
   // wall_avoidance_turn(ID, v_x, psirate, SENSOR_MAX_RANGE);
 }
 
-void uwb_swarming::update_target(const uint16_t ID, float &delta_x, float &delta_y, float &distance_to_target) {
+void uwb_broadcasting::update_target(const uint16_t ID, float &delta_x, float &delta_y, float &distance_to_target) {
   float env_lim = environment.limits();
   if (_ref_time < INITIALIZATION_TIME) {
     // During initialization, change movement more often
@@ -206,7 +206,7 @@ void uwb_swarming::update_target(const uint16_t ID, float &delta_x, float &delta
   _current_ideal_speed = 0;
 }
 
-void uwb_swarming::get_own_input(ekf_input_t &own_input)
+void uwb_broadcasting::get_own_input(ekf_input_t &own_input)
 {
   float vx = agents[this->ID]->state[STATE_VX];
   float vy = agents[this->ID]->state[STATE_VY];
@@ -217,7 +217,7 @@ void uwb_swarming::get_own_input(ekf_input_t &own_input)
   own_input.timestamp = _ref_time;
 }
 
-void uwb_swarming::state_estimation()
+void uwb_broadcasting::state_estimation()
 {
   ekf_input_t own_input;
   get_own_input(own_input);
@@ -267,7 +267,7 @@ void uwb_swarming::state_estimation()
   #endif
 }
 
-void uwb_swarming::calculate_ekf_errors(){
+void uwb_broadcasting::calculate_ekf_errors(){
   std::vector<uint16_t> ids_in_comm_range_ordered;
   std::vector<float> relX;
   std::vector<float> relY;
@@ -309,14 +309,14 @@ void uwb_swarming::calculate_ekf_errors(){
   }
 }
 
-void uwb_swarming::animation(const uint16_t ID)
+void uwb_broadcasting::animation(const uint16_t ID)
 {
   draw d;
 
   d.circle_loop(COMMUNICATION_RANGE);
 }
 
-void uwb_swarming::rel_loc_animation(const uint16_t agent_ID, const uint16_t estimator_ID)
+void uwb_broadcasting::rel_loc_animation(const uint16_t agent_ID, const uint16_t estimator_ID)
 {
   draw d;
 
@@ -400,7 +400,7 @@ void uwb_swarming::rel_loc_animation(const uint16_t agent_ID, const uint16_t est
   d.state_text(statestream.str());
 }
 
-void uwb_swarming::log_write_header(){
+void uwb_broadcasting::log_write_header(){
   std::stringstream header;
   header << "time";           // col G.0
   header << "," << "n_icr";   // col G.1
@@ -425,7 +425,7 @@ void uwb_swarming::log_write_header(){
   _pFlogger->write_data(header);
 }
 
-void uwb_swarming::log_write_data(){
+void uwb_broadcasting::log_write_data(){
   std::stringstream data;
   data << _ref_time;                                // col G.0
   data << "," << _agents_in_range;                  // col G.1
@@ -451,7 +451,7 @@ void uwb_swarming::log_write_data(){
 }
 
 
-void uwb_swarming::log_relpos_write_header(){
+void uwb_broadcasting::log_relpos_write_header(){
   std::stringstream header;
   header << "time";           // col G.0
   for (uint16_t iAgent=1; iAgent < nagents; iAgent++){
@@ -472,7 +472,7 @@ void uwb_swarming::log_relpos_write_header(){
   _pFlogger_relpos->write_data(header);
 }
 
-void uwb_swarming::log_relpos_write_data(){
+void uwb_broadcasting::log_relpos_write_data(){
   std::stringstream data;
   data << _ref_time;                                // col G.0
   for (uint16_t iAgent=1; iAgent < nagents; iAgent++){

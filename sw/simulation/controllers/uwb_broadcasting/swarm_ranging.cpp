@@ -1,4 +1,4 @@
-#include "swarm_ranging2.h"
+#include "swarm_ranging.h"
 
 #include <algorithm>
 
@@ -10,10 +10,13 @@
 
 #define RANGING_EVALUATION_DT 1 // seconds
 #define ANIMATION_TIMEOUT 0.5f
+#define TIMEOUT_NO_ANSWER 5.0f // seconds
 
+#define RSSI_HYSTERESIS 2.0f // dBm
+#define PRIORITY_HYSTERESIS 2 // priority levels
 
 SwarmRanging::SwarmRanging(){
-    for (uint8_t i=0; i<3; i++){
+    for (uint8_t i=0; i<TX_HISTORY_LEN; i++){
         _tx_history[i].full = 0;
         _seq_history[i] = 0;
     }
@@ -22,10 +25,11 @@ SwarmRanging::SwarmRanging(){
 void SwarmRanging::init(const uint16_t ID){
     _self_id = ID;
     _agents_in_tx_queue = 0;
+    _priority = 0;
     environment.uwb_channel.join(_self_id);
 }
 
-
+// keep? what is it ordering
 void SwarmRanging::order_by_rssi(){
     /**
      *  order by rssi (insertion sort since we assume the array is already
@@ -39,7 +43,7 @@ void SwarmRanging::order_by_rssi(){
         }
     }
 }
-
+// change
 uint16_t SwarmRanging::get_storage_index(const uint16_t agent_id){
     bool agent_known = false;
     uint16_t storage_idx;
@@ -52,14 +56,13 @@ uint16_t SwarmRanging::get_storage_index(const uint16_t agent_id){
     }
 
     if (!agent_known){
-        ranging_table_t new_agent = {.id = agent_id,
-                                     .number_in_tx_queue = -1};
+        ranging_table_t new_agent = {.id = agent_id};
         _agents.push_back(new_agent);
         storage_idx = _agents.size()-1;
     }
     return storage_idx;
 }
-
+// returns a boolean of weather the sequence number is known
 bool SwarmRanging::get_tx_time(const uint8_t seq, uwb_time_t &tx_time){
     bool seq_is_known = false;
     tx_time.full = 0;
@@ -73,7 +76,7 @@ bool SwarmRanging::get_tx_time(const uint8_t seq, uwb_time_t &tx_time){
 
     return seq_is_known;
 }
-
+/// --- KEEP ---
 void SwarmRanging::process_remote_tx_time(ranging_table_t &agentB, const uwb_time_t &tx_time, const uint8_t seq){
     // remote tx time belongs to either response or report message
     if (agentB.seq[RESPONSE] == seq){
@@ -82,7 +85,8 @@ void SwarmRanging::process_remote_tx_time(ranging_table_t &agentB, const uwb_tim
         memcpy(&agentB.tx_time[REPORT].raw, &tx_time, 5);
     }
 }
-
+/// --- KEEP ---
+/// It adds timestamps to the correspoding table, and clears the table if needed
 void SwarmRanging::add_timestamps_response(ranging_table_t &agentB, const uwb_time_t &msg_rx, const srp_source_block_t &src, const srp_agent_block_t &msg_agent_block){
     // Always set reception timestamp to initiate new ranging sequence when poll is too far back
     agentB.seq[RESPONSE] = src.seq;
@@ -97,7 +101,9 @@ void SwarmRanging::add_timestamps_response(ranging_table_t &agentB, const uwb_ti
         agentB.rx_time[POLL].full = 0;
     }
 }
-
+// it adds timestaps hoping it will finish the table.
+// if it's missing the response it calls the response function
+// if it's not enough it clears the table and starts again
 void SwarmRanging::add_timestamps_report(ranging_table_t &agentB, const uwb_time_t &msg_rx, const srp_source_block_t &src, const srp_agent_block_t &msg_agent_block){
     if (agentB.tx_time[RESPONSE].full == 0){
         // We never got a tx time for the response, use this msg as response instead
@@ -121,14 +127,14 @@ void SwarmRanging::add_timestamps_report(ranging_table_t &agentB, const uwb_time
         }
     } 
 }
-
+// Empties the table
 void SwarmRanging::clear_timestamps(ranging_table_t &agentB){
     for (uint8_t i=0; i<MSG_TYPE_DIM; i++){
         agentB.tx_time[i].full = 0;
         agentB.rx_time[i].full = 0;
     }
 }
-
+// Shifts the timestamps when the table is full
 void SwarmRanging::shift_timestamps(ranging_table_t &agentB){
     agentB.rx_time[POLL] = agentB.rx_time[FINAL];
     agentB.tx_time[POLL] = agentB.tx_time[FINAL];
@@ -144,7 +150,7 @@ void SwarmRanging::shift_timestamps(ranging_table_t &agentB){
 }
 
 
-
+// change
 void SwarmRanging::send_ranging_ping(float vx, float vy)
 {
     // Initialize Swarm Ranging Ping
@@ -153,64 +159,67 @@ void SwarmRanging::send_ranging_ping(float vx, float vy)
     tx_ping.header_s.sourceAddress = (uint64_t) _self_id;
     
     tx_ping.sender.seq = _seq_history[0] + 1;
+    tx_ping.sender.priority = _priority;
     memcpy(&tx_ping.sender.last_tx, _tx_history[0].raw, 5);
     
     // Convert inputs to 16 bit integers to save bandwidth
     tx_ping.sender.velocities[0] = (int16_t)(vx * 1000);
-    tx_ping.sender.velocities[1] = (int16_t)(vy * 1000);
+    tx_ping.sender.velocities[1] = (int16_t)(vy * 1000);  
 
-    // Pick agents to include in ping
- /*   
-    order_by_rssi();
-    tx_ping.n_agents = std::min((uint16_t)(_agents.size()), (uint16_t) MAX_AGENTS_IN_PING);
-    for (uint8_t i_agent=0; i_agent<tx_ping.n_agents; i_agent++){
-        tx_ping.agents[i_agent].id = _agents[i_agent].id;
-        tx_ping.agents[i_agent].last_range = _agents[i_agent].last_range_mm;
-        tx_ping.agents[i_agent].last_range = 0;
-        _agents[i_agent].last_range_mm = 0; // Only send range once when it is fresh
-
-        if (_agents[i_agent].rx_time[REPORT].full != 0){
-            memcpy(&tx_ping.agents[i_agent].last_rx, _agents[i_agent].rx_time[REPORT].raw, 5);
-            tx_ping.agents[i_agent].last_seq = _agents[i_agent].seq[REPORT];
-        } else if (_agents[i_agent].rx_time[RESPONSE].full != 0){
-            memcpy(&tx_ping.agents[i_agent].last_rx, _agents[i_agent].rx_time[RESPONSE].raw, 5);
-            tx_ping.agents[i_agent].last_seq = _agents[i_agent].seq[RESPONSE];
-        } else {
-            memset(&tx_ping.agents[i_agent].last_rx, 0, 5);
-            tx_ping.agents[i_agent].last_seq = 0;
-        }
-    }
-*/    
-
-    tx_ping.n_agents = std::min(_agents_in_tx_queue, MAX_AGENTS_IN_PING);
     uint8_t ag_slot = 0;
-    for (uint8_t iAgent=0; iAgent<_agents.size(); iAgent++){
-        if ((_agents[iAgent].number_in_tx_queue >=0)
-                && (_agents[iAgent].number_in_tx_queue < tx_ping.n_agents) 
-                && (ag_slot < tx_ping.n_agents)){
-            // this agent needs to be in the message
-            tx_ping.agents[ag_slot].id = _agents[iAgent].id;
-            tx_ping.agents[ag_slot].last_range = _agents[iAgent].last_range_mm;
-            _agents[iAgent].last_range_mm = 0; // Only send range once when it is fresh
-            if (_agents[iAgent].rx_time[REPORT].full != 0){
-                memcpy(&tx_ping.agents[ag_slot].last_rx, _agents[iAgent].rx_time[REPORT].raw, 5);
-                tx_ping.agents[ag_slot].last_seq = _agents[iAgent].seq[REPORT];
-            } else if (_agents[iAgent].rx_time[RESPONSE].full != 0){
-                memcpy(&tx_ping.agents[ag_slot].last_rx, _agents[iAgent].rx_time[RESPONSE].raw, 5);
-                tx_ping.agents[ag_slot].last_seq = _agents[iAgent].seq[RESPONSE];
-            } else {
-                memset(&tx_ping.agents[ag_slot].last_rx, 0, 5);
-                tx_ping.agents[ag_slot].last_seq = 0;
-            }
-
-            _agents[iAgent].number_in_tx_queue = -1; // agent no longer in queue
-            ag_slot++;  // move to next slot in ping
-        } else if (_agents[iAgent].number_in_tx_queue > 0){
-            // agent still in queue, but moves up
-            _agents[iAgent].number_in_tx_queue -= tx_ping.n_agents;
+    // Collect candidates (agents with connected = true)
+    std::vector<uint16_t> candidates;
+    candidates.reserve(_agents.size());
+    for (uint16_t iAgent = 0; iAgent < _agents.size(); ++iAgent) {
+        if (_agents[iAgent].connected) {
+            candidates.push_back(iAgent);
         }
     }
-    _agents_in_tx_queue -= tx_ping.n_agents;
+
+    // If there are more candidates than slots, pick a random subset without repeats.
+    std::vector<uint16_t> selected;
+    std::vector<uint16_t> not_selected;
+    if (!candidates.empty()) {
+        if (candidates.size() <= MAX_MESSAGES_IN_PING) {
+            selected = candidates; // include all
+        } else {
+            // shuffle deterministically using sim time + self id as seed to vary across pings
+            std::mt19937 rng((uint32_t)((simtime_seconds*1000) + _self_id));
+            std::shuffle(candidates.begin(), candidates.end(), rng);
+            selected.assign(candidates.begin(), candidates.begin() + MAX_MESSAGES_IN_PING);
+            // Create a vector to store the indices of agents that were not selected
+            not_selected.assign(candidates.begin() + MAX_MESSAGES_IN_PING, candidates.end());
+        }
+    }
+
+    // Mark selected agents into the packet (no repeats) and clear their queue flags
+    for (uint16_t idx : selected) {
+        if (ag_slot >= MAX_MESSAGES_IN_PING) break;
+        tx_ping.agents[ag_slot].id = _agents[idx].id;
+        tx_ping.agents[ag_slot].last_range = _agents[idx].last_range_mm;
+        _agents[idx].last_range_mm = 0; // Only send range once when it is fresh
+
+        if (_agents[idx].rx_time[REPORT].full != 0){
+            memcpy(&tx_ping.agents[ag_slot].last_rx, _agents[idx].rx_time[REPORT].raw, 5);
+            tx_ping.agents[ag_slot].last_seq = _agents[idx].seq[REPORT];
+        } else if (_agents[idx].rx_time[RESPONSE].full != 0){
+            memcpy(&tx_ping.agents[ag_slot].last_rx, _agents[idx].rx_time[RESPONSE].raw, 5);
+            tx_ping.agents[ag_slot].last_seq = _agents[idx].seq[RESPONSE];
+        } else {
+            memset(&tx_ping.agents[ag_slot].last_rx, 0, 5);
+            tx_ping.agents[ag_slot].last_seq = 0;
+        }
+
+        ag_slot++;
+    }
+    // Fill missing ids
+    tx_ping.missing_ids = {};
+    uint8_t missing_slot = 0;
+    for (uint16_t idx : not_selected) {
+        if (missing_slot >= (MAX_AGENTS_IN_PING - MAX_MESSAGES_IN_PING)) break;
+        tx_ping.missing_ids.missing_ids[missing_slot] = _agents[idx].id;
+        missing_slot++;
+    }
 
     environment.uwb_channel.send_srp(tx_ping);
 
@@ -223,29 +232,19 @@ void SwarmRanging::send_ranging_ping(float vx, float vy)
     _tx_history[0].full = (uint64_t) (simtime_seconds*1000); // actual tx timestamp
 }
 
-
+// change
 void SwarmRanging::process_incoming_data(const float time_now)
 {
     _direct_range_buffer.clear();
     _secondary_range_buffer.clear();
     _input_buffer.clear();
 
-    // std::vector<swarm_ranging_ping_t> rx_pings;
-    // std::vector<float> rx_rssi;
-    // environment.uwb_channel.receive_srp(_self_id, &rx_pings, &rx_rssi);
     uwb_time_t rx_timestamp = {.full = (uint64_t) (time_now*1000)};
 
-    // if (rx_pings.size() == rx_rssi.size()){
-    //     for (uint16_t i_ping=0; i_ping<rx_pings.size(); i_ping++){
-    //         process_ranging_ping(rx_timestamp, rx_pings[i_ping], rx_rssi[i_ping], _input_buffer, time_now);
-    //         _evaluator.add_message_by_payload(SRP_SIZE_BITS(rx_pings[i_ping].n_agents));
-    //     }
-    // }
     _srp_buffer_mutex.lock();
     if (_srp_buffer.size() == _rssi_buffer.size()){
         for (uint16_t i_ping=0; i_ping<_srp_buffer.size(); i_ping++){
             process_ranging_ping(rx_timestamp, _srp_buffer[i_ping], _rssi_buffer[i_ping], _input_buffer, time_now);
-            _evaluator.add_message_by_payload(SRP_SIZE_BITS(_srp_buffer[i_ping].n_agents));
         }
     }
     _srp_buffer.clear();
@@ -290,7 +289,7 @@ void SwarmRanging::get_all_ranging(std::vector<ekf_range_measurement_t> &ranges,
                             .timestamp = time};
         inputs.push_back(new_input);
     
-        for (uint8_t iAgent=0; iAgent<_srp_buffer_not_in_range[iPing].n_agents; iAgent++){
+        for (uint8_t iAgent=0; iAgent<_srp_buffer_not_in_range[iPing].sender.priority; iAgent++){
             if (_srp_buffer_not_in_range[iPing].agents[iAgent].last_range != 0){
                 ekf_range_measurement_t new_range = {.id_A = (uint16_t) _srp_buffer_not_in_range[iPing].header_s.sourceAddress,
                                                 .id_B = _srp_buffer_not_in_range[iPing].agents[iAgent].id,
@@ -307,19 +306,148 @@ void SwarmRanging::get_all_ranging(std::vector<ekf_range_measurement_t> &ranges,
     get_new_ranging(ranges, inputs);
 }
 
-
+// finish
 void SwarmRanging::process_ranging_ping(uwb_time_t &rx_time, const swarm_ranging_ping_t &msg, float rssi, std::vector<ekf_input_t> &inputs, const float time)
 {
     uint16_t src_id = (uint16_t) msg.header_s.sourceAddress;
-    uint16_t storage_idx = get_storage_index(src_id);
+    uint8_t priority = msg.sender.priority;
+    // Case1: We both know each other
+    if (knows_me(msg) && i_know_them(src_id)){
+        add_message_to_table(rx_time, msg, rssi, inputs, time);
+    }
+    else if (!i_know_them(src_id) && judge_access(rssi, priority, src_id)){
+    // Case2: They know me, but I don't know them. Judge access
+        add_message_to_table(rx_time, msg, rssi, inputs, time);
+    }
+    else if (!knows_me(msg) && i_know_them(src_id) && !check_drop(rssi, priority, src_id)){
+        // Case3: I know them, but they don't know me. Check if drop
+        add_message_to_table(rx_time, msg, rssi, inputs, time);
+    }
+    else if (is_urgent(rssi, priority)){
+        // Case4: We don't know each other. Check if urgency
+        add_message_to_table(rx_time, msg, rssi, inputs, time);
+    }
 
+}
+
+bool SwarmRanging::knows_me(const swarm_ranging_ping_t &msg){
+    bool knows = false;
+    for (uint8_t i_agent=0; i_agent<msg.sender.priority; i_agent++){
+        if(msg.agents[i_agent].id == _self_id){
+            knows = true;
+            break;
+        }
+    }
+    for (uint8_t i_missing=0; i_missing<(MAX_AGENTS_IN_PING - MAX_MESSAGES_IN_PING); i_missing++){
+        if(msg.missing_ids.missing_ids[i_missing] == _self_id){
+            knows = true;
+            break;
+        }
+    }
+    return knows;
+}
+
+bool SwarmRanging::i_know_them(const uint16_t agent_id){
+    bool know = false;
+    for (uint16_t i_agent=0; i_agent<_agents.size(); i_agent++){
+        if(_agents[i_agent].id == agent_id && _agents[i_agent].connected){
+            know = true;
+            break;
+        }
+    }
+    return know;
+}
+
+/**
+ * @brief Decide whether an agent is eligible to be included in the next TX message.
+ * To add an agent, another agent must be disconnected
+ */
+bool SwarmRanging::judge_access(float rssi, uint8_t priority, uint16_t agent_id)
+{ // Not connected to enough drones, so let them in. Increase my priority count
+    if (_priority < MAX_MESSAGES_IN_PING) {
+        uint16_t idx = get_storage_index(agent_id);
+        _agents[idx].priority = priority;
+        _agents[idx].rssi = rssi;
+        _agents[idx].connected = true;
+        _priority++;
+        return true;
+    }
+    // else judge by criteria: if it's cirtical, or is a significant improvement
+    int16_t priority_idx = get_idx_lowest_priority_connected_agent();
+    int16_t rssi_idx = get_idx_min_rssi_connected_agent();
+    if (priority < CRITICAL_PRIORITY || priority < _agents[priority_idx].priority - PRIORITY_HYSTERESIS) {
+        _agents[priority_idx].connected = false;
+        uint16_t idx = get_storage_index(agent_id);
+        _agents[idx].priority = priority;
+        _agents[idx].rssi = rssi;
+        _agents[idx].connected = true;
+        return true;
+    }
+    if (rssi > CRITICAL_RSSI || rssi > _agents[rssi_idx].rssi + RSSI_HYSTERESIS) {
+        _agents[rssi_idx].connected = false;
+        uint16_t idx = get_storage_index(agent_id);
+        _agents[idx].priority = priority;
+        _agents[idx].rssi = rssi;
+        _agents[idx].connected = true;
+        return true;
+    }
+    return false;
+}
+
+/**
+ * @brief Decide whether an agent entry should be dropped from storage.
+ * Criteria (example): not seen nor ranged for a longer timeout.
+ */
+bool SwarmRanging::check_drop(float rssi, uint8_t priority, uint16_t agent_id)
+{
+    if (is_urgent(rssi, priority)) return false;
+    uint16_t idx = get_storage_index(agent_id);
+    if ((simtime_seconds - _agents[idx].t_last_seen) > TIMEOUT_NO_ANSWER) return true;
+    return false;
+}
+
+/**
+ * @brief Decide whether an agent's data is urgent and should be prioritized.
+ * Criteria (example): fresh range available or high RSSI or explicit queue priority.
+ */
+bool SwarmRanging::is_urgent(float rssi, uint8_t priority) const
+{
+    // else consider high RSSI as urgent (example threshold)
+    if (rssi > CRITICAL_RSSI || priority < CRITICAL_PRIORITY) return true;
+    return false;
+}
+
+int16_t SwarmRanging::get_idx_lowest_priority_connected_agent() const
+{
+    uint8_t max_priority = 0;
+    int16_t idx_max_priority = -1;
+    for (uint16_t i = 0; i < _agents.size(); ++i) {
+        if (_agents[i].connected && _agents[i].priority >= max_priority) {
+            max_priority = _agents[i].priority;
+            idx_max_priority = (int16_t)i;
+        }
+    }
+    return idx_max_priority;
+}
+
+int16_t SwarmRanging::get_idx_min_rssi_connected_agent() const
+{
+    float min_rssi = std::numeric_limits<float>::infinity();
+    int16_t idx_min_rssi = -1;
+    for (uint16_t i = 0; i < _agents.size(); ++i) {
+        if (_agents[i].connected && _agents[i].rssi < min_rssi) {
+            min_rssi = _agents[i].rssi;
+            idx_min_rssi = (int16_t)i;
+        }
+    }
+    return idx_min_rssi;
+}
+
+void SwarmRanging::add_message_to_table(uwb_time_t &rx_time, const swarm_ranging_ping_t &msg, float rssi, std::vector<ekf_input_t> &inputs, const float time){
+    uint16_t src_id = (uint16_t) msg.header_s.sourceAddress;
+    uint16_t storage_idx = get_storage_index(src_id);
     _agents[storage_idx].rssi = rssi;
     _agents[storage_idx].t_last_seen = time;
-    if (_agents[storage_idx].number_in_tx_queue < 0){
-        // currently no answer scheduled, add to tx queue
-        _agents[storage_idx].number_in_tx_queue = _agents_in_tx_queue;
-        _agents_in_tx_queue++;
-    }
 
     // Read sender block (ekf inputs)
     ekf_input_t new_input = {.id = (uint16_t) msg.header_s.sourceAddress,
@@ -336,7 +464,7 @@ void SwarmRanging::process_ranging_ping(uwb_time_t &rx_time, const swarm_ranging
     process_remote_tx_time(_agents[storage_idx], last_tx, last_seq);
 
     // Process agent blocks (range measurements)
-    for (uint8_t i_agent=0; i_agent<msg.n_agents; i_agent++){
+    for (uint8_t i_agent=0; i_agent<msg.sender.priority; i_agent++){
         if(msg.agents[i_agent].id == _self_id){
             // this block is for me (timestamps)
             if(_agents[storage_idx].rx_time[RESPONSE].full == 0){
@@ -363,16 +491,8 @@ void SwarmRanging::process_ranging_ping(uwb_time_t &rx_time, const swarm_ranging
             }
         }
     }
-
-    if (_agents[storage_idx].rx_time[RESPONSE].full == 0){
-        // There seem to be no valid timestamps for this agent yet
-        // keep sequence number and rx timestamp to start ranging
-        _agents[storage_idx].seq[RESPONSE] = msg.sender.seq;
-        memcpy(&_agents[storage_idx].rx_time[RESPONSE].raw, &rx_time.raw, 5);
-    }
 }
-
-
+// Keep, updates _agents vecotor and tables
 void SwarmRanging::calculate_direct_ranges(const float time)
 {
     for (uint16_t i_agent=0; i_agent<_agents.size(); i_agent++){
@@ -388,18 +508,6 @@ void SwarmRanging::calculate_direct_ranges(const float time)
             // ranging took too long, only shift timestamps and wait for next message
             shift_timestamps(_agents[i_agent]);
         }else {
-            /*
-            // Calculate tof & distance
-            float roundA = _agents[i_agent].rx_time[RESPONSE] - _agents[i_agent].tx_time[POLL];
-            float replyA = _agents[i_agent].tx_time[FINAL] - _agents[i_agent].rx_time[RESPONSE];
-
-            float roundB = _agents[i_agent].rx_time[FINAL] - _agents[i_agent].tx_time[RESPONSE];
-            float replyB = _agents[i_agent].tx_time[RESPONSE] - _agents[i_agent].rx_time[POLL];
-
-            float tof = (roundA*roundB - replyA*replyB)/(roundA + replyA + roundB + replyB);
-            
-            _agents[i_agent].range = tof * SPEED_OF_LIGHT;
-            */
             uint8_t id = _agents[i_agent].id;
             main_mutex.lock_shared();
             float range = sqrt(pow(agents[_self_id]->state[STATE_X] - agents[id]->state[STATE_X], 2)
@@ -422,7 +530,7 @@ void SwarmRanging::calculate_direct_ranges(const float time)
         }
     }    
 }
-
+// Keep
 void SwarmRanging::enqueue_srp(const swarm_ranging_ping_t* srp, const float rssi, bool in_range){
     if((uint16_t)srp->header_s.sourceAddress == _self_id){
         // failsafe to make sure we don't process our own pings
@@ -437,7 +545,7 @@ void SwarmRanging::enqueue_srp(const swarm_ranging_ping_t* srp, const float rssi
     }
     _srp_buffer_mutex.unlock();
 }
-
+// Unsure, uses _agents
 void SwarmRanging::rel_loc_animation(const uint16_t ID){
     draw d;
     uint16_t idA, idB;
@@ -492,7 +600,7 @@ RangingEvaluator::RangingEvaluator()
     _current_load = 0;
     _avg_load = 0;
 }
-
+// Keep, but will have to be adapted, and more funcions added
 void RangingEvaluator::add_message_by_payload(uint16_t payload_bits){
     uint64_t airtime = (UWB_PHY_HEADER_TIME_ns + (uint64_t)(1e9*payload_bits/UWB_DATARATE_bps));
     _airtime_accum_ns += airtime;

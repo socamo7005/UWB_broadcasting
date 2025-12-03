@@ -1,5 +1,5 @@
-#ifndef UWB_SWARMING_H
-#define UWB_SWARMING_H
+#ifndef UWB_BROADCASTING_H
+#define UWB_BROADCASTING_H
 
 #include <vector>
 #include <stdio.h>
@@ -17,7 +17,7 @@
 
 // Evaluation modes (only ever activate one)
 
-// #define EKF_VARIANTS
+#define EKF_VARIANTS
 
 // #define EKF_DYNAMIC_NMAX
 
@@ -55,7 +55,7 @@
  * Basic exploration behavior which randomly moves in an environment while avoiding neighbors.
  *
  */
-class uwb_swarming: public Controller
+class uwb_broadcasting: public Controller
 {
 private:
   terminalinfo console_print;
@@ -70,7 +70,6 @@ private:
   float _ref_time;
   uint16_t _agents_in_range;
 
-  // SwarmStorage _swarm;
   // SwarmRanging _ranging;
 
   RelLocEstimator *_p_ekf[N_EKF];
@@ -120,7 +119,7 @@ public:
    * @brief Construct a new uwb_swarming object
    *
    */
-  uwb_swarming();
+  uwb_broadcasting();
 
   /**
    * @brief Initialize the controller
